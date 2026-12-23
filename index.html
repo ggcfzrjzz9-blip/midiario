@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mi Diario de Alimentación</title>
+<meta name="claude:search" content="Diario de alimentación para el móvil. Se anotan comidas, ejercicio, agua y peso, se siguen objetivos semanales y se exportan los datos a CSV o JSON.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mi Diario">
+<style>
+:root{--bg:#eef2ea;--card:#fff;--ink:#1d2a22;--mut:#5d6b61;--line:#d5ddd2;--ac:#2f6b4f;--on:#fff;--warn:#b5432a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0);padding-bottom:env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#131a16;--card:#1d2721;--ink:#e8efe9;--mut:#9dada2;--line:#34423a;--ac:#7cc9a0;--on:#0f1a14;--warn:#ff937a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#131a16;--card:#1d2721;--ink:#e8efe9;--mut:#9dada2;--line:#34423a;--ac:#7cc9a0;--on:#0f1a14;--warn:#ff937a;color-scheme:dark}
+*{box-sizing:inherit}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 14px 90px}
+h1,h2{font-family:'Bricolage Grotesque',system-ui,sans-serif;margin:0}h1{font-size:1.7rem}h2{font-size:1.15rem;margin-bottom:8px}
+section{background:var(--card);border-radius:14px;padding:14px;margin-top:12px}
+p{margin:4px 0;color:var(--mut);font-size:.9rem}
+input,textarea,button{font:inherit;color:var(--ink)}
+input:not([type=checkbox]):not([type=file]),textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px;margin-top:6px}
+button{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true],.main{background:var(--ac);border-color:var(--ac);color:var(--on)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.nav{display:flex;gap:8px;margin-top:10px}.nav input{margin:0!important;flex:1}
+label.ck{display:flex;gap:8px;margin-top:8px;align-items:center}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:6px;background:var(--card);border-top:1px solid var(--line);padding:10px 8px calc(10px + env(safe-area-inset-bottom,0px))}
+.goal{margin-top:10px;font-size:.92rem}.seg{display:flex;gap:4px;margin-top:4px}.seg i{flex:1;height:10px;border-radius:5px;background:var(--line)}.seg i.f{background:var(--ac)}.over{color:var(--warn)}
+svg{width:100%;height:auto}
+</style></head><body><main id="app"></main><nav class="tabs" id="tabs"></nav>
+<script>
+const KEY='miDiario.v1',INI='2026-12-21',FIN='2027-03-15';
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const dt=s=>new Date(s+'T12:00:00'),add=(s,n)=>{const d=dt(s);d.setDate(d.getDate()+n);return iso(d)};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let db={},tab='Hoy',day=iso(new Date()),msg='',canSave=true;
+try{db=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){canSave=false}
+const save=()=>{try{if(canSave)localStorage.setItem(KEY,JSON.stringify(db))}catch(e){canSave=false}if(!canSave)document.title='⚠ Sin guardar'};
+const get=d=>db[d]||{};
+const set=(k,v)=>{(db[day]=db[day]||{})[k]=v;save()};
+const free=d=>[0,6].includes(dt(d).getDay())||!!get(d).fest;
+
+const chips=(k,opts)=>'<div class="row">'+opts.map(o=>`<button data-k="${k}" data-v="${o}" aria-pressed="${get(day)[k]===o}">${o}</button>`).join('')+'</div>';
+const text=(k,ph,type)=>type?`<input data-f="${k}" type="${type}" inputmode="decimal" min="0" step="0.1" placeholder="${ph}" aria-label="${ph}" value="${esc(get(day)[k])}">`:`<textarea data-f="${k}" rows="2" placeholder="${ph}" aria-label="${ph}">${esc(get(day)[k])}</textarea>`;
+const check=(k,l)=>`<label class="ck"><input type="checkbox" data-c="${k}" ${get(day)[k]?'checked':''}>${l}</label>`;
+const box=(t,h)=>`<section><h2>${t}</h2>${h}</section>`;
+
+function hoy(){
+const e=get(day),n=Math.round((dt(day)-dt(INI))/864e5)+1;
+const des=free(day)?'<p>Un líquido y un sólido proteico</p>'+chips('liq',['Café','Zumo','Leche'])+chips('prot',['Huevo','Fiambre ibérico','Ahumados','Queso fresco']):chips('des',['Tostadas','Fruta']);
+const postre=!e.com?'Elige el tipo de comida para ver el postre.':'Postre: '+(e.com==='Fuerte'?'yogur':'fruta')+'.';
+return `<div class="nav"><button data-go="-1" aria-label="Día anterior">‹</button><input type="date" id="date" value="${day}"><button data-go="1" aria-label="Día siguiente">›</button></div>
+<p>${n>=1&&n<=85?'Día '+n+' de 85':'Fuera del periodo 21/12 – 15/03'}</p>${check('fest','Es festivo')}`
++box('Desayuno',des+text('desT','Qué has tomado'))
++box('Comida',chips('com',['Fuerte','Ligera','Verdura'])+'<p>Fuerte: legumbres o patata. Ligera: sin primero o caldo, segundo con guarnición y sin carne roja. Verdura: verdura y segundo.</p><p><b>'+postre+'</b> Evita pasta y arroz, salvo comidas navideñas.</p>'+text('comT','Qué has comido'))
++box('Cena',chips('cen',['Pescado','Huevos','Libre'])+(e.cen==='Pescado'?check('azul','Pescado azul o marisco azul'.replace(' o marisco azul','')):'')+(e.cen==='Huevos'?'<p>Cocidos, en tortilla o a la plancha. Referencia: 2 yemas.</p>':'')+(e.cen==='Libre'?'<p>En casa: ajo, espárragos, vinagreta y cebolla.</p>':'')+check('caldo','Caldo')+'<p>Postre: '+(day<='2027-01-10'?'sin postre':'zumo de naranja')+'.</p>'+text('cenT','Qué has cenado'))
++box('Ejercicio',chips('ej',['Cardio','Fuerza','Ambos','Descanso'])+(['Cardio','Ambos'].includes(e.ej)?text('cardio','Minutos de cardio','number'):'')+(['Fuerza','Ambos'].includes(e.ej)?text('fuerza','Minutos de fuerza','number'):''))
++box('Agua',`<div class="row"><button data-w="-1" aria-label="Quitar un vaso">−</button><b>${e.agua||0} vasos</b><button class="main" data-w="1">Añadir vaso</button></div>`)
++box('Peso semanal',text('peso','kg según RENPHO','number'))
++box('Observaciones',text('obs','Notas del día'));
+}
+const mon=d=>add(d,-((dt(d).getDay()+6)%7));
+const mins=(e,k,a)=>[a,'Ambos'].includes(e.ej)?+e[k]||0:0;
+function semana(){
+const a=mon(day),ds=[0,1,2,3,4,5,6].map(i=>add(a,i)),es=ds.map(get),c=(k,v)=>es.filter(e=>e[k]===v).length;
+const goal=(l,v,t)=>`<div class="goal">${l}: <b class="${v>t?'over':''}">${v} de ${t}</b><div class="seg">${Array.from({length:t},(_,i)=>`<i class="${i<v?'f':''}"></i>`).join('')}</div></div>`;
+const wk=ds.filter(d=>!free(d)).map(get);
+return `<div class="nav"><button data-go="-7">‹</button><p style="flex:1;text-align:center">Semana del ${dt(a).toLocaleDateString('es-ES')}</p><button data-go="7">›</button></div>`
++box('Desayunos laborables',goal('Tostadas',wk.filter(e=>e.des==='Tostadas').length,3)+goal('Fruta',wk.filter(e=>e.des==='Fruta').length,2))
++box('Comidas',goal('Fuertes',c('com','Fuerte'),2)+goal('Ligeras',c('com','Ligera'),2)+goal('Verdura',c('com','Verdura'),3))
++box('Cenas',goal('Pescado o marisco',c('cen','Pescado'),3)+goal('Huevos',c('cen','Huevos'),3)+goal('Libre',c('cen','Libre'),1)+`<p>Cenas con pescado azul: ${es.filter(e=>e.cen==='Pescado'&&e.azul).length}</p>`)
++box('Actividad y agua',`<p>Días activos: ${es.filter(e=>e.ej&&e.ej!=='Descanso').length}</p><p>Cardio: ${es.reduce((s,e)=>s+mins(e,'cardio','Cardio'),0)} min. Fuerza: ${es.reduce((s,e)=>s+mins(e,'fuerza','Fuerza'),0)} min.</p><p>Agua: ${es.reduce((s,e)=>s+(e.agua||0),0)} vasos</p>`);
+}
+function peso(){
+const p=Object.keys(db).sort().filter(d=>+db[d].peso>0).map(d=>[d,+db[d].peso]);
+if(!p.length)return box('Evolución del peso','<p>Anota tu primer peso en la pestaña Hoy.</p>');
+const v=p.map(x=>x[1]),lo=Math.min(...v)-1,hi=Math.max(...v)+1,t0=dt(p[0][0]),span=dt(p.at(-1)[0])-t0||1;
+const xy=p.map(([d,k])=>[10+300*(dt(d)-t0)/span,10+130*(hi-k)/(hi-lo)]);
+return box('Evolución del peso',`<svg viewBox="0 0 320 150" role="img" aria-label="Gráfico de peso"><polyline fill="none" stroke="var(--ac)" stroke-width="3" points="${xy.join(' ')}"/>${xy.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="var(--ac)"/>`).join('')}</svg><p>Cambio desde el inicio: ${(v.at(-1)-v[0]).toFixed(1)} kg</p>${p.slice().reverse().map(([d,k])=>`<p>${dt(d).toLocaleDateString('es-ES')}: <b>${k} kg</b></p>`).join('')}`);
+}
+const datos=()=>box('Exportar','<div class="row"><button class="main" data-x="csv">CSV para Excel</button><button data-x="json">Copia JSON</button></div>'+(msg?`<p role="status">${esc(msg)}</p>`:'')+'<textarea id="out" rows="6" hidden aria-label="Datos exportados"></textarea>')
++box('Restaurar copia','<p>Las fechas de la copia sustituyen a las que coincidan.</p><input type="file" id="file" accept=".json,application/json">')
++box('Tus datos','<p>Se guardan solo en este navegador. Exporta una copia JSON cada semana: si borras los datos del navegador, se pierde el historial.</p>'+(canSave?'':'<p class="over">Este navegador no permite guardar. No cierres sin exportar.</p>'));
+
+function render(){
+document.getElementById('app').innerHTML='<h1>Mi Diario</h1>'+(canSave?'':'<p class="over">No se está guardando en este navegador.</p>')+{Hoy:hoy,Semana:semana,Peso:peso,Datos:datos}[tab]();
+document.getElementById('tabs').innerHTML=['Hoy','Semana','Peso','Datos'].map(t=>`<button data-t="${t}" aria-pressed="${t===tab}">${t==='Hoy'?'Día':t}</button>`).join('');
+}
+function csv(){
+const h=['fecha','festivo','desayuno','liquido','proteina','desT','com','comT','cen','azul','caldo','cenT','ej','cardio','fuerza','agua','peso','obs'];
+const q=v=>{let s=v===true?'sí':String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+return '\ufeff'+h.join(';')+'\n'+Object.keys(db).sort().map(d=>{const e={...db[d],fecha:d,festivo:db[d].fest,desayuno:db[d].des,liquido:db[d].liq,proteina:db[d].prot};if(e.peso)e.peso=String(e.peso).replace('.',',');return h.map(k=>q(e[k])).join(';')}).join('\n');
+}
+async function exportar(t){
+const data=t==='csv'?csv():JSON.stringify({app:'mi-diario',dias:db},null,1),name=`mi-diario-${iso(new Date())}.${t}`;
+const file=new File([data],name,{type:t==='csv'?'text/csv':'application/json'});
+try{if(!navigator.canShare||!navigator.canShare({files:[file]}))throw 0;await navigator.share({files:[file]});msg='Archivo compartido.';render()}
+catch(e){msg='No se ha compartido el archivo. Puedes copiar el texto de abajo.';render();const o=document.getElementById('out');o.hidden=false;o.value=data}
+}
+document.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.t){tab=d.t;msg='';scrollTo(0,0)}else if(d.go)day=add(day,+d.go);else if(d.k)set(d.k,get(day)[d.k]===d.v?'':d.v);else if(d.w)set('agua',Math.max(0,(get(day).agua||0)+ +d.w));else if(d.x){exportar(d.x);return}
+render()});
+document.addEventListener('input',ev=>{const f=ev.target.dataset.f;if(f)set(f,ev.target.value)});
+document.addEventListener('change',async ev=>{const t=ev.target;
+if(t.id==='date'&&t.value){day=t.value;render()}
+else if(t.dataset.c){set(t.dataset.c,t.checked);render()}
+else if(t.id==='file'&&t.files[0]){try{const j=JSON.parse(await t.files[0].text());if(j.app!=='mi-diario'||typeof j.dias!=='object')throw 0;
+for(const[k,v]of Object.entries(j.dias))if(/^\d{4}-\d\d-\d\d$/.test(k)&&v&&typeof v==='object'){if('agua'in v)v.agua=+v.agua||0;db[k]=v}
+save();msg='Copia restaurada.'}catch(e){msg='Ese archivo no es una copia válida de Mi Diario.'}render()}});
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
